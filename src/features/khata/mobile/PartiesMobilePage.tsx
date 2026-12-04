@@ -72,11 +72,11 @@ export default function PartiesMobilePage() {
 
   const header = (
     <Box sx={{ bgcolor: KHATA.blue, color: '#fff' }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', px: 2, pt: 2.5, pb: 1.5, gap: 1.5 }}>
-        <MenuBookOutlinedIcon sx={{ fontSize: 32 }} />
+      <Box sx={{ display: 'flex', alignItems: 'center', px: 2, pt: 2, pb: 1.5, gap: 1.25 }}>
+        <MenuBookOutlinedIcon sx={{ fontSize: 26 }} />
         <ButtonBase onClick={(e) => setOrgMenuEl(e.currentTarget)} sx={{ gap: 0.5, flex: 1, justifyContent: 'flex-start', minWidth: 0 }}>
-          <Typography noWrap sx={{ fontSize: 20, fontWeight: 700 }}>{businessName}</Typography>
-          <KeyboardArrowDownRoundedIcon sx={{ fontSize: 28 }} />
+          <Typography noWrap sx={{ fontSize: 18, fontWeight: 700 }}>{businessName}</Typography>
+          <KeyboardArrowDownRoundedIcon sx={{ fontSize: 24 }} />
         </ButtonBase>
       </Box>
       <Box sx={{ display: 'flex', px: 2 }}>
@@ -86,7 +86,7 @@ export default function PartiesMobilePage() {
             <ButtonBase
               key={t.key}
               onClick={() => { setTab(t.key); setQuery(''); }}
-              sx={{ px: 1.5, pb: 1.25, mr: 3, fontSize: 17, fontWeight: 700, letterSpacing: 0.3, color: active ? '#fff' : 'rgba(255,255,255,0.75)', position: 'relative' }}
+              sx={{ px: 1.5, pb: 1.25, mr: 3, fontSize: 14, fontWeight: 700, letterSpacing: 0.3, color: active ? '#fff' : 'rgba(255,255,255,0.75)', position: 'relative' }}
             >
               {t.label}
               {active && <Box sx={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 4, borderRadius: '4px 4px 0 0', bgcolor: KHATA.tabAccent }} />}
@@ -104,9 +104,9 @@ export default function PartiesMobilePage() {
       fab={
         <ButtonBase
           onClick={() => { creator.clearError(); setAddOpen(true); }}
-          sx={{ bgcolor: KHATA.magenta, color: '#fff', borderRadius: 999, px: 3, py: 2, gap: 1.5, fontSize: 18, fontWeight: 700, letterSpacing: 1.2, boxShadow: '0 4px 12px rgba(176,22,90,0.4)' }}
+          sx={{ bgcolor: KHATA.magenta, color: '#fff', borderRadius: 999, px: 2.5, py: 1.5, gap: 1, fontSize: 15, fontWeight: 700, letterSpacing: 0.5, boxShadow: '0 4px 12px rgba(31,138,76,0.35)' }}
         >
-          <PersonAddAlt1RoundedIcon sx={{ fontSize: 28 }} />
+          <PersonAddAlt1RoundedIcon sx={{ fontSize: 22 }} />
           ADD {label.toUpperCase()}
         </ButtonBase>
       }

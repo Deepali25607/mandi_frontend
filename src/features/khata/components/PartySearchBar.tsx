@@ -23,21 +23,21 @@ export default function PartySearchBar({ value, onChange, placeholder, filtersAc
           alignItems: 'center',
           bgcolor: KHATA.surface,
           border: `1px solid ${KHATA.border}`,
-          borderRadius: '8px',
+          borderRadius: '12px',
           pl: 1.5,
-          minHeight: 58,
+          minHeight: 48,
         }}
       >
-        <SearchRoundedIcon sx={{ color: KHATA.blue, fontSize: 32 }} />
+        <SearchRoundedIcon sx={{ color: KHATA.muted, fontSize: 22 }} />
         <InputBase
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          sx={{ flex: 1, ml: 1.25, fontSize: 18, color: KHATA.text, '& input::placeholder': { color: '#8a94a0', opacity: 1 } }}
+          sx={{ flex: 1, ml: 1, fontSize: 15, color: KHATA.text, '& input::placeholder': { color: KHATA.muted, opacity: 1 } }}
           inputProps={{ 'aria-label': placeholder }}
         />
         <ButtonBase onClick={onFilters} sx={{ flexDirection: 'column', px: 1.25, alignSelf: 'stretch', color: KHATA.blue }}>
-          <FilterAltOutlinedIcon sx={{ fontSize: 28 }} />
+          <FilterAltOutlinedIcon sx={{ fontSize: 22 }} />
           <Typography sx={{ fontSize: 11, fontWeight: filtersActive ? 700 : 500 }}>Filters{filtersActive ? ' •' : ''}</Typography>
         </ButtonBase>
       </Box>
@@ -45,9 +45,9 @@ export default function PartySearchBar({ value, onChange, placeholder, filtersAc
         onClick={onCashbook}
         sx={{
           px: 1.5,
-          minWidth: 132,
+          minWidth: 120,
           border: `1.5px solid ${KHATA.blue}`,
-          borderRadius: '8px',
+          borderRadius: '12px',
           bgcolor: KHATA.surface,
           color: KHATA.blue,
           gap: 0.75,
@@ -55,7 +55,7 @@ export default function PartySearchBar({ value, onChange, placeholder, filtersAc
           fontWeight: 600,
         }}
       >
-        <BookOutlinedIcon sx={{ fontSize: 22 }} />
+        <BookOutlinedIcon sx={{ fontSize: 20 }} />
         Cashbook
       </ButtonBase>
     </Box>

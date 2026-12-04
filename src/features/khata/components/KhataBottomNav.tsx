@@ -19,17 +19,17 @@ export default function KhataBottomNav({ active, onSelect }: Props) {
         onClick={() => onSelect(key)}
         sx={{ flex: 1, flexDirection: 'column', gap: 0.5, py: 1.25, position: 'relative', color: isActive ? KHATA.blue : '#3f4a55' }}
       >
-        {isActive && <Box sx={{ position: 'absolute', top: 0, width: 96, height: 4, borderRadius: '0 0 4px 4px', bgcolor: KHATA.blue }} />}
+        {isActive && <Box sx={{ position: 'absolute', top: 0, width: 72, height: 3, borderRadius: '0 0 4px 4px', bgcolor: KHATA.blue }} />}
         {icon}
-        <Typography sx={{ fontSize: 17, fontWeight: isActive ? 700 : 500 }}>{label}</Typography>
+        <Typography sx={{ fontSize: 12, fontWeight: isActive ? 700 : 500 }}>{label}</Typography>
       </ButtonBase>
     );
   };
 
   return (
     <Box sx={{ display: 'flex', bgcolor: KHATA.surface, borderTop: `1px solid ${KHATA.border}`, pb: 'env(safe-area-inset-bottom)' }}>
-      {tab('parties', 'Parties', <PeopleOutlineRoundedIcon sx={{ fontSize: 34 }} />)}
-      {tab('more', 'More', <MoreHorizRoundedIcon sx={{ fontSize: 34, border: '2px solid currentColor', borderRadius: '8px', p: '2px' }} />)}
+      {tab('parties', 'Parties', <PeopleOutlineRoundedIcon sx={{ fontSize: 26 }} />)}
+      {tab('more', 'More', <MoreHorizRoundedIcon sx={{ fontSize: 26, border: '2px solid currentColor', borderRadius: '8px', p: '2px' }} />)}
     </Box>
   );
 }

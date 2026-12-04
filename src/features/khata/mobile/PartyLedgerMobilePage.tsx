@@ -30,7 +30,7 @@ export default function PartyLedgerMobilePage() {
         header={
           <Box sx={{ bgcolor: KHATA.blue, color: '#fff', p: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
             <IconButton onClick={() => navigate('/parties')} sx={{ color: '#fff' }}><ArrowBackRoundedIcon /></IconButton>
-            <Typography sx={{ fontWeight: 700, fontSize: 20 }}>Party not found</Typography>
+            <Typography sx={{ fontWeight: 700, fontSize: 18 }}>Party not found</Typography>
           </Box>
         }
       >
@@ -47,15 +47,15 @@ export default function PartyLedgerMobilePage() {
   const header = (
     <Box sx={{ bgcolor: KHATA.blue, color: '#fff', display: 'flex', alignItems: 'center', pl: 0.5, pr: 0.5, py: 1.25, gap: 0.5 }}>
       <IconButton onClick={() => navigate('/parties')} sx={{ color: '#fff' }} aria-label="back">
-        <ArrowBackRoundedIcon sx={{ fontSize: 30 }} />
+        <ArrowBackRoundedIcon sx={{ fontSize: 24 }} />
       </IconButton>
-      <PartyAvatar name={party.name} size={60} onBlue />
+      <PartyAvatar name={party.name} size={44} onBlue />
       <ButtonBase onClick={ctl.openSettings} sx={{ flex: 1, flexDirection: 'column', alignItems: 'flex-start', minWidth: 0, ml: 1 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, maxWidth: '100%' }}>
-          <Typography noWrap sx={{ fontSize: 19, fontWeight: 700, minWidth: 0 }}>{party.name}</Typography>
-          <Box sx={{ bgcolor: '#4d8ae0', color: '#fff', borderRadius: '6px', px: 0.75, py: 0.125, fontSize: 12, fontWeight: 600, flexShrink: 0 }}>{isCustomer ? 'Customer' : 'Supplier'}</Box>
+          <Typography noWrap sx={{ fontSize: 17, fontWeight: 700, minWidth: 0 }}>{party.name}</Typography>
+          <Box sx={{ bgcolor: 'rgba(255,255,255,0.22)', color: '#fff', borderRadius: '6px', px: 0.75, py: 0.125, fontSize: 11, fontWeight: 600, flexShrink: 0 }}>{isCustomer ? 'Customer' : 'Supplier'}</Box>
         </Box>
-        <Typography sx={{ fontSize: 15, opacity: 0.95 }}>View settings</Typography>
+        <Typography sx={{ fontSize: 13, opacity: 0.95 }}>View settings</Typography>
       </ButtonBase>
       <IconButton
         component="a"
@@ -64,17 +64,17 @@ export default function PartyLedgerMobilePage() {
         sx={{ color: '#fff', p: 1 }}
         aria-label="call"
       >
-        <CallRoundedIcon sx={{ fontSize: 28 }} />
+        <CallRoundedIcon sx={{ fontSize: 24 }} />
       </IconButton>
     </Box>
   );
 
   const footer = (
     <Box sx={{ display: 'flex', gap: 2.5, p: 2, pt: 1.5, bgcolor: KHATA.surface, boxShadow: '0 -2px 8px rgba(0,0,0,0.06)', pb: 'calc(16px + env(safe-area-inset-bottom))' }}>
-      <ButtonBase onClick={() => ctl.openNew('gave')} sx={{ flex: 1, height: 60, borderRadius: '6px', bgcolor: KHATA.red, color: '#fff', fontSize: 17, fontWeight: 700, letterSpacing: 1.5 }}>
+      <ButtonBase onClick={() => ctl.openNew('gave')} sx={{ flex: 1, height: 52, borderRadius: '10px', bgcolor: KHATA.red, color: '#fff', fontSize: 15, fontWeight: 700, letterSpacing: 0.5 }}>
         YOU GAVE ₹
       </ButtonBase>
-      <ButtonBase onClick={() => ctl.openNew('got')} sx={{ flex: 1, height: 60, borderRadius: '6px', bgcolor: KHATA.green, color: '#fff', fontSize: 17, fontWeight: 700, letterSpacing: 1.5 }}>
+      <ButtonBase onClick={() => ctl.openNew('got')} sx={{ flex: 1, height: 52, borderRadius: '10px', bgcolor: KHATA.green, color: '#fff', fontSize: 15, fontWeight: 700, letterSpacing: 0.5 }}>
         YOU GOT ₹
       </ButtonBase>
     </Box>
@@ -84,16 +84,16 @@ export default function PartyLedgerMobilePage() {
     <KhataScaffold header={header} footer={footer}>
       {/* Balance card sits on the blue header background and scrolls away. */}
       <Box sx={{ bgcolor: KHATA.blue, px: 2, pb: 2.5, pt: 1 }}>
-        <Box sx={{ bgcolor: KHATA.surface, borderRadius: '8px', overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.15)' }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', px: 2.5, py: 2.25 }}>
-            <Typography sx={{ flex: 1, fontSize: 19, color: '#3f4a55' }}>{balance === 0 ? 'Settled up' : balanceLabel}</Typography>
-            <Typography sx={{ fontSize: 24, fontWeight: 700, color: balance === 0 ? KHATA.text : balanceColor }}>{formatKhataAmount(balance)}</Typography>
+        <Box sx={{ bgcolor: KHATA.surface, borderRadius: '14px', overflow: 'hidden', border: `1px solid ${KHATA.border}`, boxShadow: '0 1px 2px rgba(16,24,40,0.04), 0 6px 16px rgba(16,24,40,0.04)' }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', px: 2, py: 1.75 }}>
+            <Typography sx={{ flex: 1, fontSize: 14, color: KHATA.muted }}>{balance === 0 ? 'Settled up' : balanceLabel}</Typography>
+            <Typography sx={{ fontSize: 20, fontWeight: 800, color: balance === 0 ? KHATA.text : balanceColor }}>{formatKhataAmount(balance)}</Typography>
           </Box>
-          <ButtonBase onClick={ctl.openCollection} sx={{ width: '100%', bgcolor: KHATA.reminderStrip, px: 2.5, py: 2, justifyContent: 'space-between' }}>
-            <Typography sx={{ fontSize: 17, color: '#3f4a55' }}>
+          <ButtonBase onClick={ctl.openCollection} sx={{ width: '100%', bgcolor: KHATA.reminderStrip, px: 2, py: 1.5, justifyContent: 'space-between' }}>
+            <Typography sx={{ fontSize: 13, color: KHATA.muted }}>
               {party.reminderDate ? `Collection reminder on ${new Date(`${party.reminderDate}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}` : 'Set collection reminder'}
             </Typography>
-            <Typography sx={{ fontSize: 15, fontWeight: 700, color: KHATA.blue, letterSpacing: 0.5 }}>{party.reminderDate ? 'EDIT' : 'ADD'}</Typography>
+            <Typography sx={{ fontSize: 12, fontWeight: 700, color: KHATA.blue, letterSpacing: 0.5 }}>{party.reminderDate ? 'EDIT' : 'ADD'}</Typography>
           </ButtonBase>
         </Box>
       </Box>
