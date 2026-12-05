@@ -252,12 +252,15 @@ export default function ThermalPrinterSettings() {
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <TextField
                   select fullWidth label="Characters per line" value={String(s.charsPerLine)}
-                  onChange={(e) => set({ charsPerLine: e.target.value === 'auto' ? 'auto' : (Number(e.target.value) as 32 | 48 | 64) })}
+                  onChange={(e) => set({ charsPerLine: e.target.value === 'auto' ? 'auto' : (Number(e.target.value) as 32 | 40 | 42 | 48 | 64) })}
+                  helperText="If lines wrap, pick a smaller width (many 80mm printers fit 42)."
                 >
                   <MenuItem value="auto">Auto ({colsForWidth(widthMm)})</MenuItem>
-                  <MenuItem value="32">32</MenuItem>
-                  <MenuItem value="48">48</MenuItem>
-                  <MenuItem value="64">64</MenuItem>
+                  <MenuItem value="32">32 (58mm)</MenuItem>
+                  <MenuItem value="40">40</MenuItem>
+                  <MenuItem value="42">42 (common 80mm)</MenuItem>
+                  <MenuItem value="48">48 (80mm)</MenuItem>
+                  <MenuItem value="64">64 (112mm)</MenuItem>
                 </TextField>
                 <TextField
                   select fullWidth label="Encoding" value={s.encoding} disabled={!isText}

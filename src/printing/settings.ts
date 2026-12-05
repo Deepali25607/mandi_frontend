@@ -9,7 +9,7 @@ import type { ThermalEncoding } from './escpos';
 export type PrinterKind = 'regular' | 'bluetooth';
 export type PaperChoice = '58' | '80' | '104' | 'custom';
 export type ThermalFormat = 'image' | 'modern' | 'old';
-export type ColsChoice = 'auto' | 32 | 48 | 64;
+export type ColsChoice = 'auto' | 32 | 40 | 42 | 48 | 64;
 
 export interface ThermalSettings {
   printerType: PrinterKind;
