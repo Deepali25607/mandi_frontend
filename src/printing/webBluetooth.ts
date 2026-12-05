@@ -54,6 +54,12 @@ export const KNOWN_CHANNELS: { service: string | number; characteristic: string 
 
 const CHUNK = 20;
 const CHUNK_DELAY_MS = 20;
+// Fast path for writeWithoutResponse printers: far larger packets with a short
+// gap. Most BLE thermal printers negotiate an MTU that takes ~120 bytes; the
+// ones that don't REJECT the big write before sending anything, so we fall back
+// to the reliable 20-byte path with nothing printed in between.
+const FAST_CHUNK = 120;
+const FAST_DELAY_MS = 12;
 const WARMUP_DELAY_MS = 150;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -170,7 +176,7 @@ function normalizeUuid(v: string | number): string | number {
   return v; // Web Bluetooth accepts 16-bit numbers and full UUID strings as-is.
 }
 
-/** Write a payload: sacrificial ESC @, then 20-byte paced chunks. */
+/** Write a payload: sacrificial ESC @, then paced chunks (large when possible). */
 async function writePaced(c: BTCharacteristic, payload: Uint8Array): Promise<void> {
   const preferNoResponse = c.properties.writeWithoutResponse && Boolean(c.writeValueWithoutResponse);
   const writeChunk = async (chunk: Uint8Array) => {
@@ -178,9 +184,29 @@ async function writePaced(c: BTCharacteristic, payload: Uint8Array): Promise<voi
     if (preferNoResponse) await c.writeValueWithoutResponse!(chunk);
     else await c.writeValue(chunk);
   };
+
   // Warm-up: bridges swallow the first packet after connect.
   await writeChunk(Uint8Array.from([0x1b, 0x40]));
   await sleep(WARMUP_DELAY_MS);
+
+  // Fast path: on writeWithoutResponse printers, send big packets. If the first
+  // one is too large for the negotiated MTU it REJECTS before transmitting, so
+  // the catch re-sends the WHOLE payload at the safe 20-byte size — never a
+  // half-written, corrupt receipt.
+  if (preferNoResponse && payload.length > FAST_CHUNK) {
+    try {
+      await c.writeValueWithoutResponse!(payload.subarray(0, FAST_CHUNK));
+      await sleep(FAST_DELAY_MS);
+      for (let i = FAST_CHUNK; i < payload.length; i += FAST_CHUNK) {
+        await c.writeValueWithoutResponse!(payload.subarray(i, i + FAST_CHUNK));
+        await sleep(FAST_DELAY_MS);
+      }
+      return;
+    } catch {
+      // MTU too small for a big packet (nothing was sent) — fall back below.
+    }
+  }
+
   for (let i = 0; i < payload.length; i += CHUNK) {
     await writeChunk(payload.subarray(i, i + CHUNK));
     await sleep(CHUNK_DELAY_MS);

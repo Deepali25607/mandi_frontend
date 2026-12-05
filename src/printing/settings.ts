@@ -36,7 +36,9 @@ export const DEFAULT_THERMAL_SETTINGS: ThermalSettings = {
   printerType: 'regular',
   paper: '58',
   customWidthMm: 58,
-  format: 'image',
+  // Modern (text/ESC-POS) is the default: far less data than a raster image, so
+  // it prints in seconds over Bluetooth. (Image keeps ₹/Hindi but is slow.)
+  format: 'modern',
   charsPerLine: 'auto',
   encoding: 'cp437',
   density: 3,
