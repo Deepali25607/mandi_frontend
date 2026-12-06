@@ -323,6 +323,7 @@ export default function DashboardPage() {
             <>
               <Stack spacing={1} sx={{ mb: 2 }}>
                 <DetailRow label="＋ Cash sales" value={cash.cashSales} />
+                <DetailRow label="＋ Cash collections" value={cash.cashCollections} />
                 <DetailRow label="− Cash expenses" value={-cash.cashExpenses} />
                 <DetailRow label="− Deposits to bank" value={-cash.depositsToBank} />
                 {cash.withdrawalsFromBank > 0 && (

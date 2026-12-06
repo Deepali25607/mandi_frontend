@@ -117,6 +117,7 @@ export interface CashInHandRow {
 export interface CashInHandBreakdown {
   date: string;
   cashSales: number;
+  cashCollections: number;
   cashExpenses: number;
   depositsToBank: number;
   withdrawalsFromBank: number;
