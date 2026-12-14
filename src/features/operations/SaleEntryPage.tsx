@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, Link as RouterLink } from 'react-router-dom';
 import {
   Alert,
@@ -51,6 +51,7 @@ import { shareOnWhatsApp } from '@/utils/share';
 import { buildInvoiceData, downloadInvoicePdf, printThermalInvoice, type InvoiceData } from '@/utils/invoice';
 import PrintMenu, { type PrintTarget } from '@/components/common/PrintMenu';
 import ThermalPrintDialog from '@/components/common/ThermalPrintDialog';
+import BillTruckButton, { type BillSubmitResult } from '@/components/common/BillTruckButton';
 import type { PaymentMode, Sale, StockLot } from '@/types/domain';
 import {
   autoWeight,
@@ -168,8 +169,12 @@ export default function SaleEntryPage() {
   const { data: lots } = useGetStockLotsQuery(editingId ? {} : { availableOnly: true });
   const { data: outstanding } = useGetCustomerOutstandingQuery();
   const { data: sales } = useGetSalesQuery();
-  const [createSale, { isLoading }] = useCreateSaleMutation();
-  const [updateSale, { isLoading: updating }] = useUpdateSaleMutation();
+  const [createSale] = useCreateSaleMutation();
+  const [updateSale] = useUpdateSaleMutation();
+  // True from Save click until the truck animation finishes; locks the form.
+  const [animating, setAnimating] = useState(false);
+  // Post-save step (clear form / open invoice / toast), run after the animation.
+  const afterSave = useRef<(() => void) | null>(null);
   const [deleteSale, { isLoading: deleting }] = useDeleteSaleMutation();
   const [fetchSale] = useLazyGetSaleQuery();
   const isAdmin = useAppSelector((s) => s.auth.user?.role) === 'org_admin';
@@ -318,7 +323,13 @@ export default function SaleEntryPage() {
   const missingWeight = lines.some((l) => l.itemId && !hasWeight(l));
   const canSave = Boolean(customerId) && validLines.length > 0 && !missingWeight;
   const selectedPending = customerId ? pendingMap.get(customerId) ?? 0 : 0;
-  const busy = isLoading || updating;
+  const saveBlockedReason = !customerId
+    ? 'Select a customer to save'
+    : missingWeight
+      ? 'Enter the weight (kg) for every item to save'
+      : validLines.length === 0
+        ? 'Add at least one item with weight and rate'
+        : undefined;
 
   // A lot qualifies for the dual rate only when it came from a Commission arrival.
   const lotIsCommission = (lotId: string) =>
@@ -499,8 +510,11 @@ export default function SaleEntryPage() {
       `Payment: ${sale.paymentMode.toUpperCase()}`,
     ].join('\n');
 
-  const save = async () => {
+  // Called by BillTruckButton. The post-save step is stored in `afterSave` and
+  // run from onSaveComplete, so nothing changes on screen mid-animation.
+  const save = async (): Promise<BillSubmitResult> => {
     setError(null);
+    setAnimating(true);
     try {
       const header = {
         date, customerId, paymentMode,
@@ -511,28 +525,48 @@ export default function SaleEntryPage() {
         // Locked → header-only patch (no lines); else full edit.
         const body = linesLocked ? header : { ...header, lines: buildLines() };
         const sale = await updateSale({ id: editingId, body }).unwrap();
-        setToast(`Sale ${sale.saleNumber} updated · billed ${formatCurrency(sale.grossAmount + sale.otherCharges, false)}`);
-        resetForm();
+        afterSave.current = () => {
+          setToast(`Sale ${sale.saleNumber} updated · billed ${formatCurrency(sale.grossAmount + sale.otherCharges, false)}`);
+          resetForm();
+        };
+        return { billNumber: sale.saleNumber };
       } else {
         const sale = await createSale({ ...header, lines: buildLines() }).unwrap();
-        setToast(`Sale ${sale.saleNumber} saved · billed ${formatCurrency(sale.grossAmount + sale.otherCharges, false)}`);
-        setCustomerId('');
-        setOtherCharges('');
-        setOtherChargesNote('');
-        setLines([emptyLine()]);
-        // Offer the invoice straight away — no trip to the Billing screen.
-        setBilled(sale);
+        afterSave.current = () => {
+          setCustomerId('');
+          setOtherCharges('');
+          setOtherChargesNote('');
+          setLines([emptyLine()]);
+          // Offer the invoice straight away — no trip to the Billing screen.
+          // No toast here: the invoice dialog already names the sale, and a
+          // toast would sit over its buttons.
+          setBilled(sale);
+        };
+        return { billNumber: sale.saleNumber };
       }
     } catch (e) {
       const msg = (e as { data?: { message?: string | string[] } })?.data?.message;
       setError(Array.isArray(msg) ? msg.join(', ') : msg ?? 'Could not save sale.');
+      setAnimating(false);
+      return false;
     }
   };
+
+  const onSaveComplete = () => {
+    const step = afterSave.current;
+    afterSave.current = null;
+    setAnimating(false);
+    step?.();
+  };
+
+  const saleDateLabel = new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
   return (
     <Box sx={{ display: 'flex', alignItems: { lg: 'stretch' }, flexDirection: { xs: 'column', lg: 'row' } }}>
       {/* ---- Entry form (left) ---- */}
       <Stack spacing={2} sx={{ flex: { lg: '0 1 760px' }, width: '100%' }}>
+      {/* Locked (inert) while the Save truck animates. */}
+      <Stack spacing={2} inert={animating}>
       <Stack direction="row" alignItems="center" spacing={1}>
         <Typography variant="h6" sx={{ fontWeight: 800, flexGrow: 1 }}>
           {editingId ? `Edit Sale ${editNumber}` : 'Daily Sale Entry'}
@@ -791,6 +825,7 @@ export default function SaleEntryPage() {
           Add another item
         </Button>
       </Stack>
+      </Stack>
 
       {error && <Alert severity="error">{error}</Alert>}
 
@@ -808,11 +843,20 @@ export default function SaleEntryPage() {
               <Total label="Your margin" value={totals.margin} color="warning.main" />
             )}
           </Grid>
-          <Button fullWidth size="large" variant="contained" onClick={save} disabled={!canSave || busy}>
-            {editingId
-              ? updating ? 'Updating…' : 'Update Sale'
-              : isLoading ? 'Saving…' : 'Save Sale'}
-          </Button>
+          <BillTruckButton
+            fullWidth
+            billType="sale"
+            amount={formatCurrency(totals.gross + (Number(otherCharges) || 0), false)}
+            label={editingId ? 'Update Sale Bill' : 'Save Sale Bill'}
+            title={editingId ? 'Sale Bill Updated' : 'Sale Bill Saved'}
+            billNumber={editingId ? editNumber : undefined}
+            subtext={`${customerName(customerId)} · ${saleDateLabel}`}
+            onSubmit={save}
+            disabled={!canSave}
+            disabledReason={saveBlockedReason}
+            onComplete={onSaveComplete}
+            resetAfterMs={300}
+          />
           {missingWeight && (
             <Typography variant="caption" color="error" sx={{ display: 'block', mt: 1, textAlign: 'center' }}>
               Enter the weight (kg) for every item to save.
@@ -828,7 +872,7 @@ export default function SaleEntryPage() {
 
       {/* ---- Recent sales (far right) — tap one for its invoice (print/PDF/share),
               or Edit to load it into the form. ---- */}
-      <Box sx={{ width: { xs: '100%', lg: 360 }, flexShrink: 0, mt: { xs: 2, lg: 0 } }}>
+      <Box inert={animating} sx={{ width: { xs: '100%', lg: 360 }, flexShrink: 0, mt: { xs: 2, lg: 0 } }}>
         <Box sx={{ position: { lg: 'sticky' }, top: { lg: 16 } }}>
           <Card variant="outlined">
             <CardContent sx={{ pb: '8px !important' }}>

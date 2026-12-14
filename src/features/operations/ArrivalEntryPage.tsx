@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Box,
@@ -45,6 +45,7 @@ import AdvancePaymentDialog, { type AdvanceLotOption } from '@/components/common
 import { useGetStockLotsQuery } from '@/api/operationsApi';
 import PaymentsRoundedIcon from '@mui/icons-material/PaymentsRounded';
 import { formatCurrency } from '@/utils/format';
+import BillTruckButton, { type BillSubmitResult } from '@/components/common/BillTruckButton';
 import type { Arrival, PurchaseType } from '@/types/domain';
 
 interface LineDraft {
@@ -61,8 +62,12 @@ export default function ArrivalEntryPage() {
   const { data: items } = useGetItemsQuery();
   const { data: suppliers } = useGetSuppliersQuery();
   const { data: arrivals } = useGetArrivalsQuery();
-  const [createArrival, { isLoading }] = useCreateArrivalMutation();
-  const [updateArrival, { isLoading: updating }] = useUpdateArrivalMutation();
+  const [createArrival] = useCreateArrivalMutation();
+  const [updateArrival] = useUpdateArrivalMutation();
+  // True from Save click until the truck animation finishes; locks the form.
+  const [animating, setAnimating] = useState(false);
+  // Post-save step (clear form / advance dialog / toast), run after the animation.
+  const afterSave = useRef<(() => void) | null>(null);
   const [deleteArrival, { isLoading: deleting }] = useDeleteArrivalMutation();
   const [fetchArrival] = useLazyGetArrivalQuery();
   const isAdmin = useAppSelector((s) => s.auth.user?.role) === 'org_admin';
@@ -110,7 +115,13 @@ export default function ArrivalEntryPage() {
     rateRequired && Boolean(l.itemId) && Number(l.weight) > 0 && !(Number(l.rate) > 0);
   const missingRates = lines.some(lineMissingRate);
   const canSave = Boolean(supplierId) && filledLines.length > 0 && !missingRates;
-  const busy = isLoading || updating;
+  const saveBlockedReason = !supplierId
+    ? 'Select a supplier to save'
+    : filledLines.length === 0
+      ? 'Add at least one item with its weight'
+      : missingRates
+        ? 'Enter a rate for every item (required for Bilty)'
+        : undefined;
 
   const resetForm = () => {
     setEditingId(null);
@@ -171,8 +182,11 @@ export default function ArrivalEntryPage() {
     }
   };
 
-  const save = async () => {
+  // Called by BillTruckButton. The post-save step is stored in `afterSave` and
+  // run from onSaveComplete, so nothing changes on screen mid-animation.
+  const save = async (): Promise<BillSubmitResult> => {
     setError(null);
+    setAnimating(true);
     try {
       if (editingId) {
         // Locked → header-only patch (no supplier / no lines); else full edit.
@@ -197,8 +211,11 @@ export default function ArrivalEntryPage() {
               })),
             };
         const a = await updateArrival({ id: editingId, body }).unwrap();
-        setToast(`Arrival ${a.arrivalNumber} updated`);
-        resetForm();
+        afterSave.current = () => {
+          setToast(`Arrival ${a.arrivalNumber} updated`);
+          resetForm();
+        };
+        return { billNumber: a.arrivalNumber };
       } else {
         const arrival = await createArrival({
           date,
@@ -213,19 +230,33 @@ export default function ArrivalEntryPage() {
             rate: Number(l.rate) || 0,
           })),
         }).unwrap();
-        setToast(`Arrival ${arrival.arrivalNumber} saved · ${arrival.lines.length} lot(s) created`);
-        setSupplierId('');
-        setVehicleNumber('');
-        setTransportCharges('');
-        setLines([emptyLine()]);
-        // Accountant can pay an advance against a lot straight away.
-        setAdvanceFor(arrival);
+        afterSave.current = () => {
+          setToast(`Arrival ${arrival.arrivalNumber} saved · ${arrival.lines.length} lot(s) created`);
+          setSupplierId('');
+          setVehicleNumber('');
+          setTransportCharges('');
+          setLines([emptyLine()]);
+          // Accountant can pay an advance against a lot straight away.
+          setAdvanceFor(arrival);
+        };
+        return { billNumber: arrival.arrivalNumber };
       }
     } catch (e) {
       const msg = (e as { data?: { message?: string | string[] } })?.data?.message;
       setError(Array.isArray(msg) ? msg.join(', ') : msg ?? 'Could not save arrival.');
+      setAnimating(false);
+      return false;
     }
   };
+
+  const onSaveComplete = () => {
+    const step = afterSave.current;
+    afterSave.current = null;
+    setAnimating(false);
+    step?.();
+  };
+
+  const arrivalDateLabel = new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
   const recent = useMemo(() => (arrivals ?? []).slice(0, 20), [arrivals]);
 
@@ -233,6 +264,8 @@ export default function ArrivalEntryPage() {
     <Box sx={{ display: 'flex', alignItems: { lg: 'stretch' }, flexDirection: { xs: 'column', lg: 'row' } }}>
       {/* ---- Entry form (left) ---- */}
       <Stack spacing={2} sx={{ flex: { lg: '0 1 760px' }, width: '100%' }}>
+        {/* Locked (inert) while the Save truck animates. */}
+        <Stack spacing={2} inert={animating}>
         <Stack direction="row" alignItems="center" spacing={1}>
           <Typography variant="h6" sx={{ fontWeight: 800, flexGrow: 1 }}>
             {editingId ? `Edit Arrival ${editNumber}` : 'New Arrival Entry'}
@@ -340,6 +373,7 @@ export default function ArrivalEntryPage() {
             Add another item
           </Button>
         </Stack>
+        </Stack>
 
         {error && <Alert severity="error">{error}</Alert>}
 
@@ -348,16 +382,26 @@ export default function ArrivalEntryPage() {
             bar isn't overlapped; sits at 8px on desktop where there's no nav. */}
         <Card sx={{ position: 'sticky', bottom: { xs: 'calc(56px + env(safe-area-inset-bottom) + 8px)', md: 8 }, zIndex: 2 }}>
           <CardContent sx={{ py: '12px !important' }}>
-            <Stack direction="row" alignItems="center" spacing={2}>
+            {/* Phones: total above a full-width button (a 240px button won't fit beside it). */}
+            <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }} spacing={{ xs: 1, sm: 2 }}>
               <Box sx={{ flexGrow: 1 }}>
                 <Typography variant="caption" color="text.secondary">Total arrival value</Typography>
                 <Typography variant="h6" sx={{ fontWeight: 800 }}>{formatCurrency(total, false)}</Typography>
               </Box>
-              <Button size="large" variant="contained" onClick={save} disabled={!canSave || busy}>
-                {editingId
-                  ? updating ? 'Updating…' : 'Update Arrival'
-                  : isLoading ? 'Saving…' : 'Save Arrival'}
-              </Button>
+              <BillTruckButton
+                billType="purchase"
+                amount={formatCurrency(total, false)}
+                label={editingId ? 'Update Arrival' : 'Save Arrival'}
+                title={editingId ? 'Arrival Updated' : 'Arrival Saved'}
+                billNumber={editingId ? editNumber : undefined}
+                subtext={`${supplierName(supplierId)} · ${arrivalDateLabel}`}
+                onSubmit={save}
+                disabled={!canSave}
+                disabledReason={saveBlockedReason}
+                onComplete={onSaveComplete}
+                resetAfterMs={300}
+                sx={{ width: { xs: '100%', sm: 'auto' }, flexShrink: 0 }}
+              />
             </Stack>
             <Divider sx={{ my: 0 }} />
           </CardContent>
@@ -368,7 +412,7 @@ export default function ArrivalEntryPage() {
       <Divider orientation="vertical" flexItem sx={{ ml: { lg: 'auto' }, mr: { lg: 3 }, display: { xs: 'none', lg: 'block' } }} />
 
       {/* ---- Recent arrivals (far right) ---- */}
-      <Box sx={{ width: { xs: '100%', lg: 360 }, flexShrink: 0, mt: { xs: 2, lg: 0 } }}>
+      <Box inert={animating} sx={{ width: { xs: '100%', lg: 360 }, flexShrink: 0, mt: { xs: 2, lg: 0 } }}>
         <Box sx={{ position: { lg: 'sticky' }, top: { lg: 16 } }}>
         <Card variant="outlined">
           <CardContent sx={{ pb: '8px !important' }}>
