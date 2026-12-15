@@ -10,10 +10,11 @@ import { PURCHASE_TYPE_OPTIONS, purchaseTypeLabel } from './PurchaseReports';
 import LotFilter, { lotsFromIds, useLotFilter } from '@/components/common/LotFilter';
 
 export function SalesRegisterReport() {
-  const { data: sales, isLoading } = useGetSalesQuery();
+  const { data: sales, isLoading } = useGetSalesQuery({ all: true });
   const { customers, customerName } = useLookups();
   const { from, to, setFrom, setTo } = useMonthRange();
   const [customerId, setCustomerId] = useState('');
+  const [mode, setMode] = useState('');
 
   // Customer-facing register: the buyer is billed the gross, so Net Amount is
   // the gross with nothing deducted. Commission / market fee are supplier-side
@@ -27,11 +28,13 @@ export function SalesRegisterReport() {
   ];
 
   const rows: ReportRow[] = useMemo(() => (sales ?? [])
-    .filter((s) => inRange(s.date, from, to) && (!customerId || s.customerId === customerId))
+    .filter((s) => inRange(s.date, from, to)
+      && (!customerId || s.customerId === customerId)
+      && (!mode || s.paymentMode === mode))
     .map((s) => ({
       date: s.date, no: s.saleNumber, customer: customerName(s.customerId), mode: s.paymentMode,
       net: s.grossAmount,
-    })), [sales, from, to, customerId, customerName]);
+    })), [sales, from, to, customerId, mode, customerName]);
 
   return (
     <ReportShell
@@ -40,13 +43,21 @@ export function SalesRegisterReport() {
       filters={<>
         <DateRangeFilter from={from} to={to} onFrom={setFrom} onTo={setTo} />
         <FilterSelect label="Customer" value={customerId} onChange={setCustomerId} options={customers.map((c) => ({ value: c.id, label: c.name }))} />
+        <FilterSelect label="Payment mode" value={mode} onChange={setMode} options={PAYMENT_MODE_OPTIONS} />
       </>}
     />
   );
 }
 
+const PAYMENT_MODE_OPTIONS = [
+  { value: 'cash', label: 'Cash' },
+  { value: 'credit', label: 'Credit' },
+  { value: 'upi', label: 'UPI' },
+  { value: 'bank', label: 'Bank' },
+];
+
 export function SaleItemRegisterReport() {
-  const { data: sales, isLoading } = useGetSalesQuery();
+  const { data: sales, isLoading } = useGetSalesQuery({ all: true });
   const { data: lots } = useGetStockLotsQuery();
   const { items, customers, itemName, customerName } = useLookups();
   const { from, to, setFrom, setTo } = useMonthRange();
@@ -110,7 +121,7 @@ export function SaleItemRegisterReport() {
 }
 
 export function SupplierSaleRegisterReport() {
-  const { data: sales, isLoading } = useGetSalesQuery();
+  const { data: sales, isLoading } = useGetSalesQuery({ all: true });
   const { data: lots } = useGetStockLotsQuery();
   const { items, suppliers, itemName, supplierName, customerName } = useLookups();
   const { from, to, setFrom, setTo } = useMonthRange();
@@ -198,7 +209,7 @@ export function SupplierSaleRegisterReport() {
 }
 
 export function ItemWiseSalesReport() {
-  const { data: sales, isLoading } = useGetSalesQuery();
+  const { data: sales, isLoading } = useGetSalesQuery({ all: true });
   const { items, itemName } = useLookups();
   const { from, to, setFrom, setTo } = useMonthRange();
   const [itemId, setItemId] = useState('');

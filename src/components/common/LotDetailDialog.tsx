@@ -40,7 +40,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 export default function LotDetailDialog({ lot, onClose }: Props) {
   const isAdmin = useAppSelector((s) => s.auth.user?.role) === 'org_admin';
   const { itemName, supplierName, customerName } = useLookups();
-  const { data: sales } = useGetSalesQuery(undefined, { skip: !lot });
+  const { data: sales } = useGetSalesQuery({ all: true }, { skip: !lot });
   const { data: arrivals } = useGetArrivalsQuery(undefined, { skip: !lot });
   const { data: bills } = useGetSupplierBillsQuery(undefined, { skip: !lot });
 

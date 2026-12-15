@@ -19,7 +19,7 @@ import LotFilter, { lotsFromIds, useLotFilter } from '@/components/common/LotFil
  * This report is never part of any customer-facing output.
  */
 export function SupplierRateMarginReport() {
-  const { data: sales, isLoading } = useGetSalesQuery();
+  const { data: sales, isLoading } = useGetSalesQuery({ all: true });
   const { data: lots } = useGetStockLotsQuery();
   const { items, suppliers, itemName, supplierName } = useLookups();
   const { from, to, setFrom, setTo } = useMonthRange();

@@ -37,7 +37,7 @@ import ThermalPrintDialog from '@/components/common/ThermalPrintDialog';
 import type { Sale } from '@/types/domain';
 
 export default function BillingPage() {
-  const { data: sales, isLoading } = useGetSalesQuery();
+  const { data: sales, isLoading } = useGetSalesQuery({ all: true });
   const { data: org } = useGetOrganizationQuery();
   const { itemName, customers, customerName } = useLookups();
   const [active, setActive] = useState<Sale | null>(null);
