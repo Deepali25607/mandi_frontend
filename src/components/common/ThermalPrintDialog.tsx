@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Box,
@@ -24,6 +24,9 @@ import {
   type ThermalSettings,
 } from '@/printing/settings';
 import { effectiveCols, fallbackToPdf, previewText, printReceipt } from '@/printing/printReceipt';
+import { isWebBluetoothAvailable } from '@/printing/webBluetooth';
+import { buildReceiptImageFile, isIOS, shareReceiptImage } from '@/printing/shareReceipt';
+import IosShareRoundedIcon from '@mui/icons-material/IosShareRounded';
 
 /**
  * Print preview + go button for Bluetooth thermal printing. The preview text
@@ -54,8 +57,30 @@ export default function ThermalPrintDialog({ doc, onClose }: { doc: InvoiceData 
     }
   }, [doc, s]);
 
+  // iPhone/iPad: no browser there has Web Bluetooth (all are WebKit), so we
+  // share a printer-width image to the printer's own app instead.
+  const shareMode = isIOS() && !isWebBluetoothAvailable();
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  useEffect(() => {
+    if (!shareMode || !doc) { setImageFile(null); return; }
+    let alive = true;
+    // Pre-build so share() runs straight from the tap (iOS needs the gesture).
+    buildReceiptImageFile(doc, s)
+      .then((f) => { if (alive) setImageFile(f); })
+      .catch((e) => { if (alive) setError((e as Error).message); });
+    return () => { alive = false; };
+  }, [shareMode, doc, s]);
+
+  const share = async () => {
+    if (!imageFile) return;
+    setError(null);
+    const outcome = await shareReceiptImage(imageFile);
+    if (outcome === 'shared') onClose();
+  };
+
   const print = async () => {
     if (!doc) return;
+    if (shareMode) { await share(); return; }
     setError(null);
     setPrinting(true);
     const res = await printReceipt(doc, { printerType: 'bluetooth' });
@@ -114,6 +139,14 @@ export default function ThermalPrintDialog({ doc, onClose }: { doc: InvoiceData 
             </Typography>
           </Box>
 
+          {shareMode && (
+            <Alert severity="info">
+              iPhone browsers can't connect to Bluetooth printers directly. Tap <b>Share to printer</b> and
+              pick your thermal printer's app from the list to print this receipt. To print directly,
+              open this site in the <b>Bluefy</b> browser instead.
+            </Alert>
+          )}
+
           {error && (
             <Alert
               severity="error"
@@ -131,9 +164,15 @@ export default function ThermalPrintDialog({ doc, onClose }: { doc: InvoiceData 
       <DialogActions sx={{ p: 2 }}>
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="outlined" onClick={() => { if (doc) { fallbackToPdf(doc); } }}>PDF</Button>
-        <Button variant="contained" startIcon={<PrintRoundedIcon />} onClick={print} disabled={printing || !doc}>
-          {printing ? 'Printing…' : 'Print'}
-        </Button>
+        {shareMode ? (
+          <Button variant="contained" startIcon={<IosShareRoundedIcon />} onClick={share} disabled={!imageFile}>
+            {imageFile ? 'Share to printer' : 'Preparing…'}
+          </Button>
+        ) : (
+          <Button variant="contained" startIcon={<PrintRoundedIcon />} onClick={print} disabled={printing || !doc}>
+            {printing ? 'Printing…' : 'Print'}
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   );

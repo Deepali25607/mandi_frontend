@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { isIOS } from '@/printing/platform';
 import {
   Alert,
   Box,
@@ -190,8 +191,9 @@ export default function ThermalPrinterSettings() {
             <>
               {!bleOk && (
                 <Alert severity="warning">
-                  This browser has no Web Bluetooth (Safari/Firefox). Use Chrome or Edge here — printing
-                  will otherwise fall back to PDF.
+                  {isIOS()
+                    ? "iPhone/iPad browsers (Safari, Chrome, Edge) can't connect to Bluetooth printers. When you print, the receipt opens in the share sheet so you can send it to your printer's app. For direct printing, use the Bluefy browser."
+                    : 'This browser has no Web Bluetooth (Safari/Firefox). Use Chrome or Edge here — printing will otherwise fall back to PDF.'}
                 </Alert>
               )}
 

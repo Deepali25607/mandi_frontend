@@ -5,6 +5,7 @@ import { buildModern, buildOld, buildTestLine } from './escpos';
 import { buildImage } from './raster';
 import { loadThermalSettings, paperWidthMm, type ThermalSettings } from './settings';
 import { isWebBluetoothAvailable, printOverBle, PrintTransportError } from './webBluetooth';
+import { isIOS } from './platform';
 
 /**
  * The ONE print entry point. UI code calls printReceipt(); routing, payload
@@ -97,7 +98,9 @@ export async function printReceipt(doc: InvoiceData, overrides?: Partial<Thermal
     return {
       ok: false,
       offerPdf: true,
-      message: 'This browser cannot talk to Bluetooth printers (Safari/Firefox). Use Chrome/Edge, or save as PDF.',
+      message: isIOS()
+        ? "iPhone/iPad browsers can't connect to Bluetooth printers. Share the receipt to your printer's app, use the Bluefy browser, or save as PDF."
+        : 'This browser cannot talk to Bluetooth printers (Safari/Firefox). Use Chrome/Edge, or save as PDF.',
     };
   }
   if (!s.deviceId) {
