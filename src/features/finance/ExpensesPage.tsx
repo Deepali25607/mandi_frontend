@@ -25,22 +25,36 @@ import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
+import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import {
   useCreateExpenseMutation,
+  useDeleteExpenseMutation,
   useGetExpenseCategoriesQuery,
   useGetExpensesQuery,
+  useUpdateExpenseMutation,
 } from '@/api/financeApi';
+import { useAppSelector } from '@/store/hooks';
 import { formatCurrency } from '@/utils/format';
 import type { PaymentMode } from '@/types/domain';
 import { DEFAULT_EXPENSE_CATEGORIES, type Expense } from '@/types/finance';
 
 const PAYMENT_MODES: PaymentMode[] = ['cash', 'upi', 'bank'];
+const RECENT_LIMIT = 20;
+const errorText = (e: unknown, fallback: string) => {
+  const msg = (e as { data?: { message?: string | string[] } })?.data?.message;
+  return Array.isArray(msg) ? msg.join(', ') : msg ?? fallback;
+};
 const today = () => new Date().toISOString().slice(0, 10);
 
 export default function ExpensesPage() {
   const { data: expenses } = useGetExpensesQuery();
   const { data: categoryList } = useGetExpenseCategoriesQuery();
   const [createExpense, { isLoading: saving }] = useCreateExpenseMutation();
+  const [updateExpense, { isLoading: updating }] = useUpdateExpenseMutation();
+  const [deleteExpense, { isLoading: deleting }] = useDeleteExpenseMutation();
+  // Editing/deleting changes the cash and bank books — admin only, as on the API.
+  const isAdmin = useAppSelector((s) => s.auth.user?.role) === 'org_admin';
 
   const [date, setDate] = useState(today());
   const [category, setCategory] = useState('labour');
@@ -50,6 +64,11 @@ export default function ExpensesPage() {
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [detail, setDetail] = useState<Expense | null>(null);
+  const [editing, setEditing] = useState<Expense | null>(null);
+  const [form, setForm] = useState({ date: '', category: '', amount: '', paymentMode: 'cash' as PaymentMode, notes: '' });
+  const [confirmDelete, setConfirmDelete] = useState<Expense | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
   // Categories the user has created this session but not yet saved an expense for,
   // so they appear in the dropdown immediately.
   const [customCategories, setCustomCategories] = useState<string[]>([]);
@@ -61,7 +80,7 @@ export default function ExpensesPage() {
     return [...new Set(merged.map((c) => c.toLowerCase()))].sort((a, b) => a.localeCompare(b));
   }, [categoryList, customCategories]);
   const total = (expenses ?? []).reduce((s, e) => s + e.amount, 0);
-  const recent = useMemo(() => (expenses ?? []).slice(0, 20), [expenses]);
+  const recent = useMemo(() => (showAll ? expenses ?? [] : (expenses ?? []).slice(0, RECENT_LIMIT)), [expenses, showAll]);
 
   const addCategory = () => {
     const c = newCat.trim().toLowerCase();
@@ -82,8 +101,47 @@ export default function ExpensesPage() {
       setAmount('');
       setNotes('');
     } catch (e) {
-      const msg = (e as { data?: { message?: string | string[] } })?.data?.message;
-      setError(Array.isArray(msg) ? msg.join(', ') : msg ?? 'Could not save expense.');
+      setError(errorText(e, 'Could not save expense.'));
+    }
+  };
+
+  const openEdit = (e: Expense) => {
+    setForm({ date: e.date, category: e.category, amount: String(e.amount), paymentMode: e.paymentMode, notes: e.notes ?? '' });
+    setDialogError(null);
+    setDetail(null);
+    setEditing(e);
+  };
+
+  const saveEdit = async () => {
+    if (!editing) return;
+    setDialogError(null);
+    try {
+      const res = await updateExpense({
+        id: editing.id,
+        body: { ...form, category: form.category.trim().toLowerCase(), amount: Number(form.amount), notes: form.notes.trim() },
+      }).unwrap();
+      setToast(`${res.expenseNumber} updated`);
+      setEditing(null);
+    } catch (e) {
+      setDialogError(errorText(e, 'Could not update expense.'));
+    }
+  };
+
+  const openDelete = (e: Expense) => {
+    setDialogError(null);
+    setDetail(null);
+    setConfirmDelete(e);
+  };
+
+  const doDelete = async () => {
+    if (!confirmDelete) return;
+    setDialogError(null);
+    try {
+      await deleteExpense(confirmDelete.id).unwrap();
+      setToast(`${confirmDelete.expenseNumber} deleted`);
+      setConfirmDelete(null);
+    } catch (e) {
+      setDialogError(errorText(e, 'Could not delete expense.'));
     }
   };
 
@@ -187,6 +245,11 @@ export default function ExpensesPage() {
                       </CardActionArea>
                     </Card>
                   ))}
+                  {(expenses ?? []).length > RECENT_LIMIT && (
+                    <Button size="small" onClick={() => setShowAll((v) => !v)}>
+                      {showAll ? 'Show fewer' : `Show all ${(expenses ?? []).length}`}
+                    </Button>
+                  )}
                 </Stack>
               )}
             </CardContent>
@@ -214,8 +277,67 @@ export default function ExpensesPage() {
                 {detail.notes && <Row label="Notes" value={detail.notes} />}
               </Stack>
             </DialogContent>
+            {isAdmin && (
+              <DialogActions sx={{ p: 2 }}>
+                <Button color="error" startIcon={<DeleteOutlineRoundedIcon />} onClick={() => openDelete(detail)}>Delete</Button>
+                <Button variant="contained" startIcon={<EditRoundedIcon />} onClick={() => openEdit(detail)}>Edit</Button>
+              </DialogActions>
+            )}
           </>
         )}
+      </Dialog>
+
+      {/* ---- Edit dialog (admin only) ---- */}
+      <Dialog open={Boolean(editing)} onClose={() => setEditing(null)} fullWidth maxWidth="xs">
+        <DialogTitle sx={{ fontWeight: 800 }}>Edit expense {editing?.expenseNumber}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <Autocomplete
+              freeSolo
+              fullWidth
+              options={categoryOptions}
+              inputValue={form.category}
+              onInputChange={(_, v) => setForm((f) => ({ ...f, category: v }))}
+              renderOption={(props, option) => (
+                <li {...props} style={{ textTransform: 'capitalize' }}>{option}</li>
+              )}
+              renderInput={(params) => (
+                <TextField {...params} label="Category" sx={{ '& input': { textTransform: 'capitalize' } }} />
+              )}
+            />
+            <TextField label="Amount ₹" type="number" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} inputProps={{ inputMode: 'decimal' }} />
+            <TextField label="Date" type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} InputLabelProps={{ shrink: true }} />
+            <TextField select label="Mode" value={form.paymentMode} onChange={(e) => setForm((f) => ({ ...f, paymentMode: e.target.value as PaymentMode }))}>
+              {[...new Set([...PAYMENT_MODES, form.paymentMode])].map((p) => <MenuItem key={p} value={p}>{p.toUpperCase()}</MenuItem>)}
+            </TextField>
+            <TextField label="Notes (optional)" value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
+            {dialogError && <Alert severity="error">{dialogError}</Alert>}
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button onClick={() => setEditing(null)}>Cancel</Button>
+          <Button variant="contained" onClick={saveEdit} disabled={!(Number(form.amount) > 0) || !form.category.trim() || !form.date || updating}>
+            {updating ? 'Saving…' : 'Save changes'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* ---- Delete confirm (admin only) ---- */}
+      <Dialog open={Boolean(confirmDelete)} onClose={() => setConfirmDelete(null)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontWeight: 800 }}>Delete expense {confirmDelete?.expenseNumber}?</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary">
+            This permanently deletes the {formatCurrency(confirmDelete?.amount ?? 0, false)}{' '}
+            <strong>{confirmDelete?.category}</strong> expense and removes it from your cash/bank books. This cannot be undone.
+          </Typography>
+          {dialogError && <Alert severity="error" sx={{ mt: 2 }}>{dialogError}</Alert>}
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button onClick={() => setConfirmDelete(null)}>Cancel</Button>
+          <Button variant="contained" color="error" onClick={doDelete} disabled={deleting}>
+            {deleting ? 'Deleting…' : 'Delete'}
+          </Button>
+        </DialogActions>
       </Dialog>
 
       {/* Create-category dialog */}

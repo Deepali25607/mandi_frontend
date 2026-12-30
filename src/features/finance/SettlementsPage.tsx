@@ -27,18 +27,29 @@ import {
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
+import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import {
   useCreateSupplierBillMutation,
   useCreateSupplierPaymentMutation,
+  useDeleteBillPaymentMutation,
+  useDeleteSupplierBillMutation,
+  useGetBillPaymentsQuery,
   useGetSupplierBillsQuery,
   usePreviewSupplierBillMutation,
+  useUpdateSupplierBillMutation,
 } from '@/api/financeApi';
+import { useAppSelector } from '@/store/hooks';
 import { useGetStockLotsQuery } from '@/api/operationsApi';
 import { useLookups } from '@/utils/useLookups';
 import { formatCurrency, formatNumber } from '@/utils/format';
 import type { PaymentMode } from '@/types/domain';
-import type { SupplierBill, SupplierBillPreview } from '@/types/finance';
+import type { SupplierBill, SupplierBillPreview, SupplierPayment } from '@/types/finance';
 
+const errorText = (e: unknown, fallback: string) => {
+  const msg = (e as { data?: { message?: string | string[] } })?.data?.message;
+  return Array.isArray(msg) ? msg.join(', ') : msg ?? fallback;
+};
 const today = () => new Date().toISOString().slice(0, 10);
 const monthAgo = () => {
   const d = new Date();
@@ -70,6 +81,22 @@ export default function SettlementsPage() {
   const [payBill, setPayBill] = useState<SupplierBill | null>(null);
   const [payAmount, setPayAmount] = useState('');
   const [payMode, setPayMode] = useState<PaymentMode>('cash');
+
+  // Correcting/reversing a settlement is admin only — as on the API.
+  const isAdmin = useAppSelector((s) => s.auth.user?.role) === 'org_admin';
+  const [updateBill, { isLoading: updating }] = useUpdateSupplierBillMutation();
+  const [deleteBill, { isLoading: deleting }] = useDeleteSupplierBillMutation();
+  const [deletePayment, { isLoading: deletingPayment }] = useDeleteBillPaymentMutation();
+  const [editBill, setEditBill] = useState<SupplierBill | null>(null);
+  const [form, setForm] = useState({ date: '', labour: '', crate: '', other: '', notes: '' });
+  const [confirmDelete, setConfirmDelete] = useState<SupplierBill | null>(null);
+  const [confirmPayment, setConfirmPayment] = useState<{ bill: SupplierBill; payment: SupplierPayment } | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const activeBill = detail ?? editBill;
+  const { currentData: billPayments, isError: paymentsFailed } = useGetBillPaymentsQuery(activeBill?.id ?? '', { skip: !activeBill });
+  // Amounts are locked while a payment exists (and until we know there is none).
+  const hasPayments = (billPayments ?? []).length > 0;
+  const amountsLocked = !billPayments || hasPayments;
 
   const recent = useMemo(() => bills ?? [], [bills]);
 
@@ -138,6 +165,57 @@ export default function SettlementsPage() {
     setPayBill(bill);
     setPayAmount(String(Math.max(0, remainingOf(bill))));
     setPayMode('cash');
+  };
+  const openEdit = (b: SupplierBill) => {
+    setForm({ date: b.date, labour: String(b.labourCharges), crate: String(b.crateCharges), other: String(b.otherCharges), notes: b.notes ?? '' });
+    setDialogError(null);
+    setDetail(null);
+    setEditBill(b);
+  };
+  const editedNet = editBill
+    ? editBill.grossSales - editBill.commissionAmount - editBill.marketFeeAmount - (editBill.transportCharges ?? 0)
+      - Number(form.labour || 0) - Number(form.crate || 0) - Number(form.other || 0)
+    : 0;
+  const saveEdit = async () => {
+    if (!editBill) return;
+    setDialogError(null);
+    try {
+      await updateBill({
+        id: editBill.id,
+        body: {
+          date: form.date,
+          notes: form.notes.trim(),
+          ...(amountsLocked ? {} : { labourCharges: Number(form.labour || 0), crateCharges: Number(form.crate || 0), otherCharges: Number(form.other || 0) }),
+        },
+      }).unwrap();
+      setToast(`${editBill.billNumber} updated`);
+      setEditBill(null);
+    } catch (e) {
+      setDialogError(errorText(e, 'Could not update the bill.'));
+    }
+  };
+  const doDelete = async () => {
+    if (!confirmDelete) return;
+    setDialogError(null);
+    try {
+      await deleteBill(confirmDelete.id).unwrap();
+      setToast(`${confirmDelete.billNumber} deleted — its sales can be settled again`);
+      setPreviewData(null);
+      setConfirmDelete(null);
+    } catch (e) {
+      setDialogError(errorText(e, 'Could not delete the bill.'));
+    }
+  };
+  const doDeletePayment = async () => {
+    if (!confirmPayment) return;
+    setDialogError(null);
+    try {
+      await deletePayment({ billId: confirmPayment.bill.id, paymentId: confirmPayment.payment.id }).unwrap();
+      setToast(`Payment ${confirmPayment.payment.paymentNumber} removed`);
+      setConfirmPayment(null);
+    } catch (e) {
+      setDialogError(errorText(e, 'Could not remove the payment.'));
+    }
   };
   const submitPay = async () => {
     if (!payBill) return;
@@ -402,15 +480,110 @@ export default function SettlementsPage() {
                     <Row label={remainingOf(detail) >= 0 ? 'Remaining to pay' : 'Excess advance (credit)'} value={Math.abs(remainingOf(detail))} bold />
                   </>
                 )}
+                {detail.notes && <Typography variant="body2" color="text.secondary">Notes: {detail.notes}</Typography>}
+                {hasPayments && (
+                  <>
+                    <Divider sx={{ my: 1 }} />
+                    <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Payments recorded</Typography>
+                    {billPayments!.map((p) => (
+                      <Stack key={p.id} direction="row" alignItems="center" spacing={1}>
+                        <Typography variant="body2" color="text.secondary" sx={{ flexGrow: 1 }}>
+                          {p.paymentNumber} · {p.date} · {p.paymentMode.toUpperCase()}
+                        </Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>{formatCurrency(p.amount, false)}</Typography>
+                        {isAdmin && (
+                          <IconButton size="small" color="error" aria-label={`Remove payment ${p.paymentNumber}`} onClick={() => { setDialogError(null); setDetail(null); setConfirmPayment({ bill: detail, payment: p }); }}>
+                            <DeleteOutlineRoundedIcon fontSize="small" />
+                          </IconButton>
+                        )}
+                      </Stack>
+                    ))}
+                    {isAdmin && (
+                      <Typography variant="caption" color="text.secondary">
+                        To delete this bill or change its amounts, remove its payments first.
+                      </Typography>
+                    )}
+                  </>
+                )}
+                {paymentsFailed && <Alert severity="warning">Could not load this bill's payments.</Alert>}
               </Stack>
             </DialogContent>
-            {detail.status !== 'paid' && (
+            {(isAdmin || detail.status !== 'paid') && (
               <DialogActions sx={{ p: 2 }}>
-                <Button variant="contained" onClick={() => openPay(detail)}>Record Payment</Button>
+                {isAdmin && (
+                  <>
+                    <Button color="error" startIcon={<DeleteOutlineRoundedIcon />} disabled={amountsLocked} onClick={() => { setDialogError(null); setDetail(null); setConfirmDelete(detail); }}>Delete</Button>
+                    <Button startIcon={<EditRoundedIcon />} onClick={() => openEdit(detail)}>Edit</Button>
+                  </>
+                )}
+                {detail.status !== 'paid' && <Button variant="contained" onClick={() => openPay(detail)}>Record Payment</Button>}
               </DialogActions>
             )}
           </>
         )}
+      </Dialog>
+
+      {/* ---- Edit dialog (admin only) ---- */}
+      <Dialog open={Boolean(editBill)} onClose={() => setEditBill(null)} fullWidth maxWidth="xs">
+        <DialogTitle sx={{ fontWeight: 800 }}>Edit bill {editBill?.billNumber}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField label="Bill date" type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} InputLabelProps={{ shrink: true }} />
+            <Stack direction="row" spacing={1.5}>
+              <TextField label="Labour ₹" type="number" disabled={amountsLocked} value={form.labour} onChange={(e) => setForm((f) => ({ ...f, labour: e.target.value }))} />
+              <TextField label="Crate ₹" type="number" disabled={amountsLocked} value={form.crate} onChange={(e) => setForm((f) => ({ ...f, crate: e.target.value }))} />
+              <TextField label="Other ₹" type="number" disabled={amountsLocked} value={form.other} onChange={(e) => setForm((f) => ({ ...f, other: e.target.value }))} />
+            </Stack>
+            <TextField label="Notes (optional)" value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
+            <Row label="Net payable" value={editedNet} bold />
+            <Typography variant="caption" color="text.secondary">
+              {hasPayments
+                ? 'Amounts are locked because a payment is recorded on this bill.'
+                : 'To change the supplier, lot or period, delete this bill and generate it again.'}
+            </Typography>
+            {dialogError && <Alert severity="error">{dialogError}</Alert>}
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button onClick={() => setEditBill(null)}>Cancel</Button>
+          <Button variant="contained" onClick={saveEdit} disabled={!form.date || updating || [form.labour, form.crate, form.other].some((v) => Number(v) < 0)}>
+            {updating ? 'Saving…' : 'Save changes'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* ---- Delete bill confirm (admin only) ---- */}
+      <Dialog open={Boolean(confirmDelete)} onClose={() => setConfirmDelete(null)} fullWidth maxWidth="xs">
+        <DialogTitle sx={{ fontWeight: 800 }}>Delete bill {confirmDelete?.billNumber}?</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary">
+            This permanently deletes the {formatCurrency(confirmDelete?.netPayable ?? 0, false)} settlement for{' '}
+            <strong>{confirmDelete ? supplierName(confirmDelete.supplierId) : ''}</strong>. Its sales, freight and
+            advances become unsettled, so you can generate a new bill for them. This cannot be undone.
+          </Typography>
+          {dialogError && <Alert severity="error" sx={{ mt: 2 }}>{dialogError}</Alert>}
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button onClick={() => setConfirmDelete(null)}>Cancel</Button>
+          <Button variant="contained" color="error" onClick={doDelete} disabled={deleting}>{deleting ? 'Deleting…' : 'Delete'}</Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* ---- Remove payment confirm (admin only) ---- */}
+      <Dialog open={Boolean(confirmPayment)} onClose={() => setConfirmPayment(null)} fullWidth maxWidth="xs">
+        <DialogTitle sx={{ fontWeight: 800 }}>Remove payment {confirmPayment?.payment.paymentNumber}?</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary">
+            This permanently removes the {formatCurrency(confirmPayment?.payment.amount ?? 0, false)} payment on{' '}
+            {confirmPayment?.bill.billNumber} from your cash/bank books, and the amount becomes due to the supplier again.
+            Only do this if the payment was recorded by mistake.
+          </Typography>
+          {dialogError && <Alert severity="error" sx={{ mt: 2 }}>{dialogError}</Alert>}
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button onClick={() => setConfirmPayment(null)}>Cancel</Button>
+          <Button variant="contained" color="error" onClick={doDeletePayment} disabled={deletingPayment}>{deletingPayment ? 'Removing…' : 'Remove payment'}</Button>
+        </DialogActions>
       </Dialog>
 
       {/* ---- Pay dialog ---- */}

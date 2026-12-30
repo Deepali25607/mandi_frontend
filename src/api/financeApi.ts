@@ -61,7 +61,7 @@ export const financeApi = apiSlice.injectEndpoints({
     }),
     getBankBalances: build.query<BankBalancesResult, void>({
       query: () => '/accounting/bank-balances',
-      providesTags: ['BankAccount', 'Collection', 'CashTransfer'],
+      providesTags: ['BankAccount', 'Collection', 'CashTransfer', 'Expense', 'SupplierPayment'],
     }),
 
     // ---- Cash ↔ Bank transfers ----
@@ -95,7 +95,17 @@ export const financeApi = apiSlice.injectEndpoints({
       date: string; category: ExpenseCategory; amount: number; paymentMode?: PaymentMode; notes?: string;
     }>({
       query: (body) => ({ url: '/expenses', method: 'POST', body }),
-      invalidatesTags: ['Expense'],
+      invalidatesTags: ['Expense', 'Dashboard'],
+    }),
+    updateExpense: build.mutation<Expense, { id: string; body: Partial<{
+      date: string; category: ExpenseCategory; amount: number; paymentMode: PaymentMode; notes: string;
+    }> }>({
+      query: ({ id, body }) => ({ url: `/expenses/${id}`, method: 'PATCH', body }),
+      invalidatesTags: ['Expense', 'Dashboard'],
+    }),
+    deleteExpense: build.mutation<{ deleted: true }, string>({
+      query: (id) => ({ url: `/expenses/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['Expense', 'Dashboard'],
     }),
 
     // ---- Settlements ----
@@ -112,6 +122,25 @@ export const financeApi = apiSlice.injectEndpoints({
     }>({
       query: (body) => ({ url: '/settlements/bills', method: 'POST', body }),
       invalidatesTags: ['SupplierBill', 'Outstanding', 'Dashboard'],
+    }),
+    updateSupplierBill: build.mutation<SupplierBill, { id: string; body: Partial<{
+      date: string; labourCharges: number; crateCharges: number; otherCharges: number; notes: string;
+    }> }>({
+      query: ({ id, body }) => ({ url: `/settlements/bills/${id}`, method: 'PATCH', body }),
+      invalidatesTags: ['SupplierBill', 'Outstanding', 'Dashboard'],
+    }),
+    // Releases the bill's sales, freight and advances, so lots and sales refresh too.
+    deleteSupplierBill: build.mutation<{ deleted: true }, string>({
+      query: (id) => ({ url: `/settlements/bills/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['SupplierBill', 'SupplierPayment', 'Outstanding', 'Dashboard', 'Inventory', 'Sale'],
+    }),
+    getBillPayments: build.query<SupplierPayment[], string>({
+      query: (billId) => `/settlements/bills/${billId}/payments`,
+      providesTags: ['SupplierPayment'],
+    }),
+    deleteBillPayment: build.mutation<{ deleted: true }, { billId: string; paymentId: string }>({
+      query: ({ billId, paymentId }) => ({ url: `/settlements/bills/${billId}/payments/${paymentId}`, method: 'DELETE' }),
+      invalidatesTags: ['SupplierPayment', 'SupplierBill', 'Outstanding', 'Dashboard'],
     }),
     getSupplierPayments: build.query<SupplierPayment[], void>({
       query: () => '/settlements/payments',
@@ -155,10 +184,11 @@ export const financeApi = apiSlice.injectEndpoints({
     }),
     getCashBook: build.query<CashBookResult, 'cash' | 'bank'>({
       query: (kind) => `/accounting/cash-book?kind=${kind}`,
-      providesTags: ['CashTransfer', 'Collection', 'Expense'],
+      providesTags: ['CashTransfer', 'Collection', 'Expense', 'SupplierPayment'],
     }),
     getTrialBalance: build.query<TrialBalanceResult, void>({
       query: () => '/accounting/trial-balance',
+      providesTags: ['Expense', 'SupplierBill', 'SupplierPayment'],
     }),
 
     // ---- Crates ----
@@ -208,9 +238,15 @@ export const {
   useGetExpensesQuery,
   useGetExpenseCategoriesQuery,
   useCreateExpenseMutation,
+  useUpdateExpenseMutation,
+  useDeleteExpenseMutation,
   useGetSupplierBillsQuery,
   usePreviewSupplierBillMutation,
   useCreateSupplierBillMutation,
+  useUpdateSupplierBillMutation,
+  useDeleteSupplierBillMutation,
+  useGetBillPaymentsQuery,
+  useDeleteBillPaymentMutation,
   useGetSupplierPaymentsQuery,
   useCreateSupplierPaymentMutation,
   useGetCustomerOutstandingQuery,
