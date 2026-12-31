@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useGetSalesQuery, useGetStockLotsQuery } from '@/api/operationsApi';
+import { round2, supplierSide } from '@/utils/saleCalc';
 import { useLookups } from '@/utils/useLookups';
 import { formatCurrency } from '@/utils/format';
 import {
@@ -61,30 +62,9 @@ export function SupplierRateMarginReport() {
           !rateMode ||
           (rateMode === 'dual' ? line.supplierRate != null : line.supplierRate == null))
         .map(({ line, lot }) => {
-          const type = lot!.purchaseType ?? 'bilty';
           const billed = line.grossAmount;                   // sales value (customer rate × weight)
-          const base = line.weight > 0 ? line.weight : line.quantity;
-          let suppRate: number;
-          let suppValue: number;
-          let net: number;
-          if (type === 'bilty') {
-            // Bilty (outright): the supplier rate/value come from the ORIGINAL
-            // arrival purchase rate (lot.rate) — NEVER the sale rate. Margin is the
-            // real buy→sell spread, and the supplier is owed the purchase cost.
-            const purchaseRate = lot!.rate ?? 0;
-            suppRate = purchaseRate;
-            suppValue = round2(base * purchaseRate);
-            net = suppValue;
-          } else {
-            // Commission: supplier entitlement comes from the sale (dual rate when
-            // the owner set one), settled at the stored net (sales − commission − fee).
-            suppValue = line.supplierGrossAmount ?? line.grossAmount;
-            suppRate = line.supplierRate ?? line.rate;
-            net = line.netAmount;
-          }
-          const margin = round2(billed - suppValue);
-          const commission = line.commissionAmount;
-          const fee = line.marketFeeAmount;
+          // Bilty: purchase rate from the arrival, no commission. Commission: the sale.
+          const supp = supplierSide(line, lot);
           return {
             lotId: lot!.id,
             // A "dual-rate" line is one where the owner set an explicit supplier
@@ -98,14 +78,14 @@ export function SupplierRateMarginReport() {
               type: purchaseTypeLabel(lot!.purchaseType),
               weight: line.weight,
               custRate: line.rate,
-              suppRate,
+              suppRate: supp.rate,
               billed,
-              suppValue,
-              margin,
-              commission,
-              fee,
-              earning: round2(margin + commission + fee),
-              net,
+              suppValue: supp.value,
+              margin: supp.margin,
+              commission: supp.commission,
+              fee: supp.marketFee,
+              earning: round2(supp.margin + supp.commission + supp.marketFee),
+              net: supp.net,
             } as ReportRow,
           };
         }),
@@ -138,8 +118,4 @@ export function SupplierRateMarginReport() {
       </>}
     />
   );
-}
-
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
 }

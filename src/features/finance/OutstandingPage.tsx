@@ -195,7 +195,7 @@ function SupplierDetailDialog({ row, onClose }: { row: SupplierOutstandingRow | 
       stats={row ? [
         { label: 'Opening balance', value: row.opening },
         { label: 'Billed (settlements)', value: row.billed },
-        { label: 'Unbilled sales', value: row.unbilled },
+        { label: 'Not yet billed', value: row.unbilled },
         ...(Math.abs(row.adjustments ?? 0) > 0.01 ? [{ label: 'Adjustments', value: row.adjustments }] : []),
         { label: 'Paid', value: row.paid, good: true },
         { label: 'Balance payable', value: row.balance, emphasis: true },
@@ -203,7 +203,7 @@ function SupplierDetailDialog({ row, onClose }: { row: SupplierOutstandingRow | 
       ledger={ledger}
       loading={isFetching}
       note={row && row.unbilled > 0.5
-        ? `Unbilled sales of ${formatCurrency(row.unbilled, false)} are owed but not yet settled into a bill, so they are not in the ledger below.`
+        ? `${formatCurrency(row.unbilled, false)} is owed but not yet settled into a bill, so it is not in the ledger below. Bilty purchases are owed in full from arrival.`
         : undefined}
     />
   );

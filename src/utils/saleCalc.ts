@@ -61,6 +61,40 @@ export function saleBase(quantity: number, weight: number): number {
   return weight > 0 ? weight : quantity > 0 ? quantity : 0;
 }
 
+/**
+ * Purchase rate the supplier is owed on a Bilty (outright) lot, whatever the
+ * goods sell for. 0 for Commission lots, no lot, and old Bilty lots saved
+ * without a rate — those settle on the sale. Missing type counts as Bilty.
+ */
+export function biltyPurchaseRate(lot?: { purchaseType?: string; rate: number } | null): number {
+  return lot && (lot.purchaseType ?? 'bilty') === 'bilty' ? toNumber(lot.rate) : 0;
+}
+
+/**
+ * Supplier's side of a SAVED sale line, as the API settles it. Bilty: purchase
+ * rate, and any commission / fee stored on old sales is ignored. Otherwise the
+ * stored figures (dual rate when the owner set one).
+ */
+export function supplierSide(
+  line: {
+    quantity: number; weight: number; rate: number; grossAmount: number;
+    supplierRate?: number | null; supplierGrossAmount?: number | null;
+    commissionAmount: number; marketFeeAmount: number; netAmount: number;
+  },
+  lot?: { purchaseType?: string; rate: number } | null,
+): { rate: number; value: number; margin: number; commission: number; marketFee: number; net: number } {
+  const purchaseRate = biltyPurchaseRate(lot);
+  if (purchaseRate > 0) {
+    const value = round2(saleBase(line.quantity, line.weight) * purchaseRate);
+    return { rate: purchaseRate, value, margin: round2(line.grossAmount - value), commission: 0, marketFee: 0, net: value };
+  }
+  const value = line.supplierGrossAmount ?? line.grossAmount;
+  return {
+    rate: line.supplierRate ?? line.rate, value, margin: round2(line.grossAmount - value),
+    commission: line.commissionAmount, marketFee: line.marketFeeAmount, net: line.netAmount,
+  };
+}
+
 export interface SaleLineInput {
   quantity: number;
   weight: number;
@@ -68,6 +102,8 @@ export interface SaleLineInput {
   rate: number;
   /** Dual rate (Commission lots): what the supplier settles at. */
   supplierRate?: number;
+  /** Bilty lots: purchase rate from the arrival (see biltyPurchaseRate). */
+  purchaseRate?: number;
   commissionPct: number;
   marketFeePct: number;
 }
@@ -83,15 +119,21 @@ export interface SaleLineResult {
 }
 
 /**
- * Same formula as the API's line builder:
+ * Same formula as the API's line builder (Bilty: as the API's settlement):
  *   gross      = base × rate
  *   settleBase = base × supplierRate (dual rate) | gross
  *   commission = settleBase × commission%   fee = settleBase × fee%
  *   net        = settleBase − commission − fee   margin = gross − settleBase
+ * Bilty lot: settleBase = base × purchaseRate, with no commission or fee.
  */
 export function computeSaleLine(l: SaleLineInput): SaleLineResult {
   const base = saleBase(toNumber(l.quantity), toNumber(l.weight));
   const gross = round2(base * toNumber(l.rate));
+  const purchaseRate = toNumber(l.purchaseRate);
+  if (purchaseRate > 0) {
+    const cost = round2(base * purchaseRate);
+    return { base, gross, settleBase: cost, commission: 0, marketFee: 0, net: cost, margin: round2(gross - cost) };
+  }
   const supplierRate = toNumber(l.supplierRate);
   const settleBase = supplierRate > 0 ? round2(base * supplierRate) : gross;
   const commission = round2((settleBase * toNumber(l.commissionPct)) / 100);

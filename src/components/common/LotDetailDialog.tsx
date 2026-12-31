@@ -23,6 +23,7 @@ import { useGetSupplierBillsQuery } from '@/api/financeApi';
 import { useAppSelector } from '@/store/hooks';
 import { useLookups } from '@/utils/useLookups';
 import { formatCurrency, formatNumber } from '@/utils/format';
+import { biltyPurchaseRate, round2, supplierSide } from '@/utils/saleCalc';
 import type { StockLot } from '@/types/domain';
 
 interface Props {
@@ -60,9 +61,9 @@ export default function LotDetailDialog({ lot, onClose }: Props) {
   const pctLeft = lot.weightArrived > 0 ? Math.round((lot.weightAvailable / lot.weightArrived) * 100) : 0;
   const salesWeight = saleRows.reduce((s, r) => s + r.line.weight, 0);
   const salesGross = saleRows.reduce((s, r) => s + r.line.grossAmount, 0);
-  const salesSupplier = saleRows.reduce((s, r) => s + (r.line.supplierGrossAmount ?? r.line.grossAmount), 0);
+  const boughtOutright = biltyPurchaseRate(lot) > 0;
   const avgSaleRate = salesWeight > 0 ? salesGross / salesWeight : 0;
-  const margin = salesGross - salesSupplier;
+  const margin = round2(saleRows.reduce((s, r) => s + supplierSide(r.line, lot).margin, 0));
   const purchaseType = lot.purchaseType === 'commission' ? 'Commission' : 'Bilty';
 
   const stat = (label: string, value: string, accent?: 'success' | 'warning' | 'error') => (
@@ -96,7 +97,7 @@ export default function LotDetailDialog({ lot, onClose }: Props) {
             {stat('Avg. sale rate', salesWeight > 0 ? `${formatCurrency(avgSaleRate, false)}/kg` : '—')}
             {stat('Sales value', formatCurrency(salesGross, false))}
             {isAdmin
-              ? stat('Margin (dual rate)', formatCurrency(margin, false), margin > 0 ? 'success' : margin < 0 ? 'error' : undefined)
+              ? stat(boughtOutright ? 'Margin on sold' : 'Margin (dual rate)', formatCurrency(margin, false), margin > 0 ? 'success' : margin < 0 ? 'error' : undefined)
               : stat('Sales lines', String(saleRows.length))}
           </Box>
 
@@ -138,7 +139,7 @@ export default function LotDetailDialog({ lot, onClose }: Props) {
                         <TableCell align="right">{formatNumber(line.quantity)}</TableCell>
                         <TableCell align="right">{formatNumber(line.weight)} kg</TableCell>
                         <TableCell align="right">{formatCurrency(line.rate, false)}</TableCell>
-                        {isAdmin && <TableCell align="right">{formatCurrency(line.supplierRate ?? line.rate, false)}</TableCell>}
+                        {isAdmin && <TableCell align="right">{formatCurrency(supplierSide(line, lot).rate, false)}</TableCell>}
                         <TableCell align="right" sx={{ fontWeight: 700 }}>{formatCurrency(line.grossAmount, false)}</TableCell>
                       </TableRow>
                     ))}

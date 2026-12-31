@@ -58,6 +58,7 @@ import {
   computeSaleLine,
   DEFAULT_COMMISSION_PCT,
   DEFAULT_MARKET_FEE_PCT,
+  biltyPurchaseRate,
   normalizeRate,
   rateInBasis,
   toInput,
@@ -129,12 +130,14 @@ const PAYMENT_MODES: { value: PaymentMode; label: string }[] = [
 /** A line without a weight is incomplete — Weight is mandatory — so it previews as ₹0. */
 const hasWeight = (l: { weight: string }) => toNumber(l.weight) > 0;
 
-function compute(l: LineDraft) {
+function compute(l: LineDraft, lot?: StockLot) {
   return computeSaleLine({
     quantity: toNumber(l.quantity),
     weight: toNumber(l.weight),
     rate: hasWeight(l) ? toNumber(l.rate) : 0,
     supplierRate: hasWeight(l) ? toNumber(l.supplierRate) : 0,
+    // Until a sale rate is typed the line previews as ₹0, not as a loss.
+    purchaseRate: hasWeight(l) && toNumber(l.rate) > 0 ? biltyPurchaseRate(lot) : 0,
     commissionPct: toNumber(l.commissionPct),
     marketFeePct: toNumber(l.marketFeePct),
   });
@@ -201,7 +204,7 @@ export default function SaleEntryPage() {
 
   const totals = lines.reduce(
     (acc, l) => {
-      const c = compute(l);
+      const c = compute(l, (lots ?? []).find((x) => x.id === l.lotId));
       acc.gross += c.gross;
       acc.commission += c.commission;
       acc.marketFee += c.marketFee;
@@ -660,9 +663,9 @@ export default function SaleEntryPage() {
 
       <Stack spacing={1.5}>
         {lines.map((line, idx) => {
-          const c = compute(line);
           const itemLots = line.itemId ? lotsByItem.get(line.itemId) ?? [] : [];
           const selectedLot = itemLots.find((l) => l.id === line.lotId);
+          const c = compute(line, selectedLot);
           const overdraw = selectedLot && Number(line.weight) > selectedLot.weightAvailable + 0.001;
           // Dual rate: admin-only, and only on stock from a Commission arrival.
           const dualRate = isAdmin && selectedLot?.purchaseType === 'commission';

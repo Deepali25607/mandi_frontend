@@ -319,10 +319,10 @@ export default function SettlementsPage() {
                     </Box>
                   )}
                   <Stack spacing={0.5}>
-                    <Row label={`Gross sales (${previewData.saleLineCount} lines · ${previewData.lots.length} lot(s))`} value={previewData.gross} />
+                    <Row label={`Supplier value (${previewData.saleLineCount} lines · ${previewData.lots.length} lot(s))`} value={previewData.gross} />
                     <Row label="− Commission" value={-previewData.commission} />
                     <Row label="− Market fee" value={-previewData.marketFee} />
-                    <Row label="Sales net" value={previewData.net} bold />
+                    <Row label="Supplier net" value={previewData.net} bold />
                     <Row label="− Transport (bhada) · from arrival" value={-previewData.transport} />
                   </Stack>
                   {/* Freight is never typed here: it comes from the Arrival Entry of the
@@ -465,7 +465,7 @@ export default function SettlementsPage() {
             </DialogTitle>
             <DialogContent dividers>
               <Stack spacing={0.5}>
-                <Row label="Gross sales" value={detail.grossSales} />
+                <Row label="Supplier value" value={detail.grossSales} />
                 <Row label="− Commission" value={-detail.commissionAmount} />
                 <Row label="− Market fee" value={-detail.marketFeeAmount} />
                 <Row label="− Transport (bhada)" value={-(detail.transportCharges ?? 0)} />

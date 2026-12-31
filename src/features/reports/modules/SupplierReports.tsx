@@ -20,7 +20,7 @@ export function SupplierOutstandingReport() {
   }));
   return (
     <ReportShell
-      title="Supplier Outstanding" description="Payables per supplier, plus unbilled sale value to settle."
+      title="Supplier Outstanding" description="Payables per supplier, including Bilty purchases and commission sales not billed yet."
       columns={columns} rows={rows} loading={isLoading}
     />
   );

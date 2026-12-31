@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useGetSalesQuery, useGetStockLotsQuery } from '@/api/operationsApi';
 import { useAppSelector } from '@/store/hooks';
+import { supplierSide } from '@/utils/saleCalc';
 import { useLookups } from '@/utils/useLookups';
 import {
   DateRangeFilter, FilterSelect, ReportShell, inRange, useMonthRange,
@@ -167,7 +168,8 @@ export function SupplierSaleRegisterReport() {
         .filter(({ lot }) => lot && (!supplierId || lot.supplierId === supplierId))
         .filter(({ line }) => !itemId || line.itemId === itemId)
         .filter(({ lot }) => !purchaseType || (lot!.purchaseType ?? 'bilty') === purchaseType)
-        .map(({ line, lot }) => ({
+        .map(({ line, lot }) => ({ line, lot, supp: supplierSide(line, lot) }))
+        .map(({ line, lot, supp }) => ({
           lotId: lot!.id,
           row: {
             date: s.date, no: s.saleNumber, customer: customerName(s.customerId),
@@ -175,13 +177,8 @@ export function SupplierSaleRegisterReport() {
             item: itemName(line.itemId), lot: lot!.lotNumber,
             type: purchaseTypeLabel(lot!.purchaseType),
             qty: line.quantity, weight: line.weight, rate: line.rate,
-            ...(isAdmin
-              ? {
-                  suppRate: line.supplierRate ?? line.rate,
-                  margin: line.grossAmount - (line.supplierGrossAmount ?? line.grossAmount),
-                }
-              : {}),
-            gross: line.grossAmount, commission: line.commissionAmount, fee: line.marketFeeAmount, net: line.netAmount,
+            ...(isAdmin ? { suppRate: supp.rate, margin: supp.margin } : {}),
+            gross: line.grossAmount, commission: supp.commission, fee: supp.marketFee, net: supp.net,
           } as ReportRow,
         })),
     ), [sales, lotById, from, to, supplierId, itemId, purchaseType, isAdmin, supplierName, itemName, customerName]);
@@ -210,9 +207,12 @@ export function SupplierSaleRegisterReport() {
 
 export function ItemWiseSalesReport() {
   const { data: sales, isLoading } = useGetSalesQuery({ all: true });
+  const { data: lots, isLoading: lotsLoading } = useGetStockLotsQuery();
   const { items, itemName } = useLookups();
   const { from, to, setFrom, setTo } = useMonthRange();
   const [itemId, setItemId] = useState('');
+
+  const lotById = useMemo(() => new Map((lots ?? []).map((l) => [l.id, l])), [lots]);
 
   const columns: ReportColumn[] = [
     { key: 'item', label: 'Item' },
@@ -220,7 +220,7 @@ export function ItemWiseSalesReport() {
     { key: 'weight', label: 'Weight (kg)', numeric: true, total: true },
     { key: 'gross', label: 'Gross', currency: true, total: true },
     { key: 'commission', label: 'Commission', currency: true, total: true },
-    { key: 'net', label: 'Net', currency: true, total: true },
+    { key: 'net', label: 'Supplier net', currency: true, total: true },
   ];
 
   const rows: ReportRow[] = useMemo(() => {
@@ -231,19 +231,21 @@ export function ItemWiseSalesReport() {
         if (itemId && l.itemId !== itemId) continue;
         const cur = agg.get(l.itemId) ?? { qty: 0, weight: 0, gross: 0, commission: 0, net: 0 };
         cur.qty += l.quantity; cur.weight += l.weight; cur.gross += l.grossAmount;
-        cur.commission += l.commissionAmount; cur.net += l.netAmount;
+        // Bilty lots: purchase value and no commission, as settlements do.
+        const supp = supplierSide(l, l.lotId ? lotById.get(l.lotId) : undefined);
+        cur.commission += supp.commission; cur.net += supp.net;
         agg.set(l.itemId, cur);
       }
     }
     return [...agg.entries()]
       .map(([id, v]) => ({ item: itemName(id), ...v }))
       .sort((a, b) => b.gross - a.gross);
-  }, [sales, from, to, itemId, itemName]);
+  }, [sales, lotById, from, to, itemId, itemName]);
 
   return (
     <ReportShell
       title="Item-wise Sales" description="Quantity, weight and value sold per item."
-      meta={`${from} to ${to}`} columns={columns} rows={rows} loading={isLoading}
+      meta={`${from} to ${to}`} columns={columns} rows={rows} loading={isLoading || lotsLoading}
       filters={<>
         <DateRangeFilter from={from} to={to} onFrom={setFrom} onTo={setTo} />
         <FilterSelect label="Item" value={itemId} onChange={setItemId} options={items.map((i) => ({ value: i.id, label: i.name }))} />
